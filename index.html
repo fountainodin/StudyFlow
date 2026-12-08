@@ -8,37 +8,48 @@
     <title>StudyFlow | Student Dashboard</title>
     <meta name="description" content="StudyFlow helps students manage tasks, track coding skills, run study timers and keep notes.">
 
+    <meta name="theme-color" content="#0b1120">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111827'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='%2322c55e' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
+    <a class="skip-link" href="#main">Skip to content</a>
+
     <!-- Website Header -->
     <header>
-        <h1>StudyFlow</h1>
-        <p>Your academics. Your skills. Your progress.</p>
+        <div>
+            <h1>StudyFlow</h1>
+            <p>Your academics. Your skills. Your progress.</p>
+        </div>
+        <p class="header-date" id="today-date"></p>
     </header>
 
     <!-- Navigation Menu -->
-    <nav>
+    <nav aria-label="Sections">
         <a href="#dashboard">Dashboard</a>
         <a href="#tasks">My Tasks</a>
         <a href="#coding">Coding Journey</a>
         <a href="#study">Study Timer</a>
         <a href="#notes">Study Notes</a>
+        <a href="#backup">Backup</a>
     </nav>
 
 
     <!-- Main Website Content -->
-    <main>
+    <main id="main">
 
         <!-- Dashboard Section -->
         <section id="dashboard">
-            <h2>Welcome to StudyFlow! 👋</h2>
+            <h2 id="welcome-title">Welcome to StudyFlow! 👋</h2>
 
             <p>
                 Organize your studies and build your future.
             </p>
+
+            <a id="overdue-alert" class="alert-chip" href="#tasks" hidden></a>
 
             <div class="dashboard-stats">
 
@@ -62,10 +73,27 @@
                     <p id="total-sessions">0</p>
                 </div>
 
+                <div class="stat-card">
+                    <h3>Day Streak</h3>
+                    <p id="total-streak">0</p>
+                </div>
+
+                <div class="stat-card">
+                    <h3>Focus Time</h3>
+                    <p id="total-focus">0m</p>
+                </div>
+
             </div>
 
 <div class="daily-progress">
-    <h3>Daily Progress</h3>
+    <div class="daily-progress-head">
+        <h3>Daily Progress</h3>
+
+        <div class="goal-setting">
+            <label for="daily-goal-input">Daily goal</label>
+            <input type="number" id="daily-goal-input" min="1" max="20" step="1" value="5">
+        </div>
+    </div>
 
     <p>
         Tasks completed:
@@ -74,7 +102,7 @@
     </p>
 
     <div class="progress-track">
-        <div id="daily-progress-bar"></div>
+        <div id="daily-progress-bar" role="progressbar" aria-label="Daily task progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
     </div>
 
     <p id="daily-progress-message">
@@ -125,11 +153,24 @@
                 <button type="submit">Add Task</button>
 
             </form>
-            <div id="task-filters">
-    <button type="button" data-task-filter="all">All</button>
-    <button type="button" data-task-filter="active">Active</button>
-    <button type="button" data-task-filter="completed">Completed</button>
-</div>
+            <div class="task-toolbar">
+                <div id="task-filters" role="group" aria-label="Filter tasks">
+                    <button type="button" data-task-filter="all">All</button>
+                    <button type="button" data-task-filter="active">Active</button>
+                    <button type="button" data-task-filter="completed">Completed</button>
+                </div>
+
+                <div class="task-toolbar-right">
+                    <label for="task-sort" class="sr-only">Sort tasks</label>
+                    <select id="task-sort">
+                        <option value="added">Date added</option>
+                        <option value="due">Due date</option>
+                        <option value="priority">Priority</option>
+                    </select>
+
+                    <button type="button" id="clear-completed" class="link-button" hidden>Clear completed</button>
+                </div>
+            </div>
 
             <ul id="task-list"></ul>
         </section>
@@ -138,7 +179,7 @@
         <section id="coding">
             <h2>My Coding Journey</h2>
 
-            <p>Track your programming skills and projects.</p>
+            <p>Track your programming skills as you learn them.</p>
 
             <form id="skill-form">
                 <label for="skill-input" class="sr-only">New skill</label>
@@ -153,6 +194,8 @@
                 <button type="submit">Add Skill</button>
 
             </form>
+
+            <p id="skills-summary" class="section-summary"></p>
 
             <div id="skill-list"></div>
         </section>
@@ -172,7 +215,17 @@
     </select>
 </div>
 
-            <div id="timer">25:00</div>
+            <div class="timer-ring">
+                <svg viewBox="0 0 120 120" aria-hidden="true">
+                    <circle class="ring-track" cx="60" cy="60" r="54"></circle>
+                    <circle id="timer-ring-progress" class="ring-progress" cx="60" cy="60" r="54"></circle>
+                </svg>
+
+                <div class="timer-face">
+                    <div id="timer" role="timer">25:00</div>
+                    <p id="timer-status" role="status">Ready to focus</p>
+                </div>
+            </div>
 
             <div class="timer-buttons">
 
@@ -190,9 +243,10 @@
 
             </div>
 
-            <p>
-                Completed sessions:
-                <span id="session-count">0</span>
+            <p class="timer-stats">
+                <span>Completed sessions: <strong id="session-count">0</strong></span>
+                <span>Today: <strong id="today-sessions">0</strong></span>
+                <span>Focus time: <strong id="focus-time">0m</strong></span>
             </p>
         </section>
 
@@ -204,9 +258,11 @@
         <input
             type="text"
             id="subject-input"
+            list="subject-options"
             placeholder="Enter subject (e.g. Mathematics)"
             required
         >
+        <datalist id="subject-options"></datalist>
         <label for="note-input" class="sr-only">Note text</label>
 
         <textarea
@@ -226,7 +282,16 @@
     <select id="notes-subject-filter">
         <option value="all">All subjects</option>
     </select>
+
+    <label for="notes-sort" class="sr-only">Sort notes</label>
+    <select id="notes-sort">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="subject">Subject A to Z</option>
+    </select>
 </div>
+
+    <p id="notes-count" class="section-summary"></p>
 
     <div id="notes-list"></div>
 </section>
@@ -243,6 +308,7 @@
 
         <input type="file" id="restore-backup" accept=".json,application/json" class="sr-only">
         <label for="restore-backup" class="file-button">Restore Backup</label>
+        <button type="button" id="undo-restore" class="link-button" hidden>Undo last restore</button>
     </div>
 </section>
 

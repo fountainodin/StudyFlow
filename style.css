@@ -1,4 +1,3 @@
-
 /* STUDYFLOW: DESIGN SYSTEM */
 :root {
     /* Background colors */
@@ -19,6 +18,14 @@
 
     /* Status colors */
     --color-danger: #ef4444;
+    --color-warning: #f59e0b;
+    --color-info: #38bdf8;
+
+    /* Layout */
+    --page-pad: 20px;
+
+    /* Native controls (date pickers, scrollbars) match the dark theme */
+    color-scheme: dark;
 }
 
 /* General settings */
@@ -156,38 +163,10 @@ footer {
     margin-top: 20px;
 }
 
-#task-list li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px;
-    margin-bottom: 10px;
-    background-color: #0b0f0e;
-    border: 1px solid #26352d;
-    border-radius: 8px;
-    overflow-wrap: anywhere;
-}
 
-#task-list li span {
-    flex: 1;
-}
 
-#task-list li.completed span {
-    text-decoration: line-through;
-    color: #8e9a93;
-}
 
-#task-list button {
-    padding: 6px 10px;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-}
 
-.delete-button {
-    background-color: #ff6b6b;
-    color: #0b0f0e;
-}
 /* Coding Journey */
 
 #skill-form {
@@ -217,24 +196,6 @@ footer {
     font-weight: bold;
 }
 
-.skill-item {
-    margin-top: 18px;
-}
-
-.skill-item label {
-    display: block;
-    margin-bottom: 8px;
-}
-
-.skill-item input[type="range"] {
-    width: 100%;
-    accent-color: #39e58c;
-}
-
-.skill-item p {
-    font-size: 14px;
-    margin-top: 5px;
-}
 /* Study Timer */
 
 #timer {
@@ -334,14 +295,6 @@ footer {
     gap: 16px;
 }
 
-#notes-list > div {
-    padding: 20px;
-    border: 1px solid #334155;
-    border-left: 4px solid #22c55e;
-    border-radius: 12px;
-    background-color: #111827;
-    overflow-wrap: anywhere;
-}
 
 #notes-list h3 {
     color: #4ade80;
@@ -355,18 +308,6 @@ footer {
     margin-bottom: 16px;
 }
 
-#notes-list button {
-    padding: 8px 12px;
-    border: 1px solid #ef4444;
-    border-radius: 8px;
-    background-color: transparent;
-    color: #fca5a5;
-    cursor: pointer;
-}
-
-#notes-list button:hover {
-    background-color: #7f1d1d;
-}
 
 /* ==================================
    STUDYFLOW: BUTTON DESIGN
@@ -388,16 +329,6 @@ button:focus-visible {
     outline-offset: 3px;
 }
 
-/* Task manager buttons */
-#task-form button,
-#task-list button:not(.delete-button) {
-    background-color: #22c55e;
-    color: #052e16;
-    border: none;
-    border-radius: 8px;
-    padding: 9px 12px;
-    cursor: pointer;
-}
 
 /* Coding skills button */
 #skill-form button {
@@ -423,19 +354,6 @@ button:focus-visible {
     background-color: #15803d;
 }
 
-/* Delete buttons */
-#task-list .delete-button {
-    background-color: transparent;
-    color: #fca5a5;
-    border: 1px solid #ef4444;
-    border-radius: 8px;
-    padding: 9px 12px;
-    cursor: pointer;
-}
-
-#task-list .delete-button:hover {
-    background-color: #7f1d1d;
-}
 
 /* Keep buttons easy to use on small screens */
 @media (max-width: 600px) {
@@ -456,7 +374,7 @@ button:focus-visible {
 
 .dashboard-stats {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 16px;
     margin-top: 20px;
 }
@@ -490,12 +408,8 @@ button:focus-visible {
 }
 
 @media (max-width: 450px) {
-    .dashboard-stats {
-        grid-template-columns: 1fr;
-    }
-
     .stat-card {
-        padding: 18px;
+        padding: 16px;
     }
 }
 
@@ -557,18 +471,6 @@ button {
     max-width: 100%;
 }
 
-#task-list li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-#task-list li span {
-    flex: 1;
-    min-width: 120px;
-    overflow-wrap: anywhere;
-}
 
 @media (max-width: 600px) {
     header {
@@ -594,13 +496,6 @@ button {
         font-size: 0.9rem;
     }
 
-    #task-list li {
-        align-items: stretch;
-    }
-
-    #task-list li span {
-        flex-basis: 100%;
-    }
 }
 
 /* STUDYFLOW: APPLY DESIGN COLORS */
@@ -712,10 +607,6 @@ section h2 {
     padding-left: 0;
 }
 
-#task-list li,
-#skill-list li {
-    margin-bottom: 14px;
-}
 
 /* Consistent space around the timer */
 #timer {
@@ -758,20 +649,6 @@ section:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
-/* Individual saved notes */
-#notes-list > div {
-    border-radius: 12px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    transition: transform 0.2s ease,
-                border-color 0.2s ease,
-                box-shadow 0.2s ease;
-}
-
-#notes-list > div:hover {
-    transform: translateY(-2px);
-    border-color: rgba(74, 222, 128, 0.5);
-    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
-}
 
 /* STUDYFLOW: BUTTON POLISH */
 
@@ -840,43 +717,6 @@ nav a:focus-visible {
     outline-offset: 3px;
 }
 
-/* STUDYFLOW: LIST ITEM POLISH */
-
-/* Task list */
-#task-list li {
-    padding: 12px 14px;
-    margin-bottom: 12px;
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-    transition: border-color 0.2s ease,
-                background-color 0.2s ease;
-}
-
-#task-list li:hover {
-    border-color: rgba(74, 222, 128, 0.45);
-}
-
-/* Coding skill list */
-#skill-list li {
-    padding: 14px;
-    margin-bottom: 12px;
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-}
-
-/* Keep skill progress controls within their container */
-#skill-list input[type="range"] {
-    accent-color: var(--color-primary);
-    cursor: pointer;
-    max-width: 100%;
-}
-
-/* Make completed tasks visually distinct */
-#task-list li:has(input[type="checkbox"]:checked) {
-    opacity: 0.75;
-}
 
 /* STUDYFLOW: TIMER POLISH */
 
@@ -932,33 +772,6 @@ nav a:focus-visible {
     border-radius: 999px;
     transition: width 0.4s ease;
 }
-.priority-high {
-    color: #ff6b6b;
-    font-weight: bold;
-}
-
-.priority-normal {
-    color: #c4cec8;
-}
-
-.priority-low {
-    color: #39e58c;
-}
-#task-list li.high-priority-task {
-    border-left: 4px solid #ff6b6b;
-    padding-left: 12px;
-}
-#task-list li.completed {
-    opacity: 0.6;
-}
-#task-list li.completed span:first-child {
-    text-decoration: line-through;
-}
-#task-filters .selected-filter {
-    background-color: #39e58c;
-    color: #0b0f0e;
-    border-color: #39e58c;
-}
 /* ---- FIXES: match the classes the JavaScript creates ---- */
 
 /* Task priority dropdown */
@@ -992,29 +805,6 @@ nav a:focus-visible {
     border-color: var(--color-primary);
 }
 
-/* Skill items */
-.skill-item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-    margin-top: 12px;
-    padding: 14px;
-    background-color: var(--bg-input);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
-}
-
-.skill-item label {
-    flex: 1 0 100%;
-    margin-bottom: 0;
-}
-
-.skill-item input[type="range"] {
-    flex: 1;
-    width: auto;
-    min-width: 120px;
-}
 
 /* One delete button style everywhere */
 .delete-button {
@@ -1328,4 +1118,804 @@ nav a.active {
 
 .legend-dot.sessions {
     background-color: #38bdf8;
+}
+
+/* ==================================
+   STUDYFLOW: POLISH PASS
+   Later rules intentionally refine the ones above.
+================================== */
+
+[hidden] {
+    display: none !important;
+}
+
+/* ---- Accessibility ---- */
+
+.skip-link {
+    position: absolute;
+    top: -60px;
+    left: 12px;
+    z-index: 2000;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background-color: var(--color-primary);
+    color: #052e16;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.skip-link:focus {
+    top: 12px;
+}
+
+:focus-visible {
+    outline: 2px solid var(--color-primary-hover);
+    outline-offset: 2px;
+}
+
+/* ---- Page frame, header and sticky navigation ---- */
+
+html {
+    scroll-padding-top: 84px;
+}
+
+body {
+    padding: var(--page-pad);
+}
+
+header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px 24px;
+    background: linear-gradient(135deg, #16241d 0%, var(--bg-card) 60%);
+}
+
+.header-date {
+    color: var(--text-muted);
+    font-size: 0.95rem;
+}
+
+nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    margin: 0 calc(var(--page-pad) * -1) 24px;
+    padding: 12px var(--page-pad);
+    background-color: rgba(11, 17, 32, 0.88);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+@media (max-width: 600px) {
+    :root {
+        --page-pad: 12px;
+    }
+
+    /* The menu scrolls sideways instead of wrapping onto several rows */
+    nav {
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    nav a {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+}
+
+/* ---- Entrance animation ---- */
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+main > section {
+    animation: rise 0.5s ease both;
+}
+
+main > section:nth-child(2) { animation-delay: 0.06s; }
+main > section:nth-child(3) { animation-delay: 0.12s; }
+main > section:nth-child(4) { animation-delay: 0.18s; }
+main > section:nth-child(5) { animation-delay: 0.24s; }
+main > section:nth-child(6) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        animation-delay: 0s !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* ---- Shared small pieces ---- */
+
+.section-summary {
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+}
+
+.section-summary:empty {
+    display: none;
+}
+
+.link-button {
+    padding: 6px 4px;
+    background: transparent;
+    border: none;
+    color: var(--color-primary-hover);
+    font-size: 0.9rem;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.link-button:hover {
+    color: var(--text-main);
+}
+
+/* ---- Dashboard ---- */
+
+.stat-card {
+    padding: 18px;
+}
+
+.stat-card p {
+    font-size: 1.75rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.alert-chip {
+    display: inline-flex;
+    align-items: center;
+    margin-top: 14px;
+    padding: 8px 14px;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+    border-radius: 999px;
+    background-color: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.alert-chip:hover {
+    background-color: rgba(239, 68, 68, 0.22);
+}
+
+.daily-progress-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 6px;
+}
+
+.goal-setting {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.goal-setting input {
+    width: 64px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.progress-track {
+    margin: 10px 0;
+}
+
+#daily-progress-bar {
+    background-image: linear-gradient(90deg, var(--color-primary), var(--color-primary-hover));
+}
+
+.week-bars {
+    height: 126px;
+    padding-top: 16px;
+    gap: 4px;
+}
+
+.week-bar {
+    position: relative;
+    width: 14px;
+}
+
+/* The number above each bar */
+.week-bar:not([data-count=""])::after {
+    content: attr(data-count);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    margin-bottom: 2px;
+    transform: translateX(-50%);
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.week-day.today .week-bars {
+    border-bottom-color: var(--color-primary);
+}
+
+@keyframes grow {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+
+.weekly-chart.animate .week-bar {
+    transform-origin: bottom;
+    animation: grow 0.6s ease both;
+}
+
+/* ---- Tasks ---- */
+
+/* The task text gets its own full row; priority, date and button share the next */
+#task-input {
+    flex: 1 1 100%;
+}
+
+#task-due {
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--bg-input);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.task-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    margin-top: 20px;
+}
+
+#task-filters {
+    margin-bottom: 0;
+}
+
+.task-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#task-sort,
+#notes-sort {
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background-color: var(--bg-input);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.9rem;
+}
+
+.filter-count {
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background-color: rgba(148, 163, 184, 0.18);
+    font-size: 0.75rem;
+}
+
+#task-filters .selected-filter {
+    background-color: rgba(34, 197, 94, 0.16);
+    color: var(--color-primary-hover);
+    border-color: var(--color-primary);
+}
+
+#task-filters .selected-filter .filter-count {
+    background-color: var(--color-primary);
+    color: #052e16;
+}
+
+#task-list {
+    margin-top: 16px;
+}
+
+#task-list li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+
+#task-list li:hover {
+    border-color: rgba(74, 222, 128, 0.45);
+}
+
+#task-list li.high-priority-task {
+    border-left: 4px solid var(--color-danger);
+}
+
+#task-list li.completed {
+    opacity: 0.65;
+}
+
+#task-list li.completed .task-text {
+    color: #94a3b8;
+    text-decoration: line-through;
+}
+
+.task-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.task-text {
+    display: block;
+    font-weight: 500;
+}
+
+.task-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.task-meta span {
+    padding: 2px 10px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.task-meta .priority-high {
+    color: #fca5a5;
+    background-color: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.35);
+}
+
+.task-meta .priority-normal {
+    color: var(--text-muted);
+    background-color: rgba(148, 163, 184, 0.1);
+    border-color: rgba(148, 163, 184, 0.25);
+}
+
+.task-meta .priority-low {
+    color: #86efac;
+    background-color: rgba(34, 197, 94, 0.1);
+    border-color: rgba(34, 197, 94, 0.3);
+}
+
+.task-meta .due-date {
+    color: var(--text-muted);
+    border-color: var(--border-color);
+}
+
+.task-meta .due-soon {
+    color: #fcd34d;
+    background-color: rgba(245, 158, 11, 0.1);
+    border-color: rgba(245, 158, 11, 0.45);
+}
+
+.task-meta .overdue {
+    color: #fca5a5;
+    background-color: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.55);
+}
+
+/* Round tick box */
+.task-check {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 0 0 auto;
+    display: grid;
+    place-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background-color: transparent;
+    border: 2px solid #475569;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.task-check::after {
+    content: "";
+    width: 10px;
+    height: 6px;
+    border-bottom: 2.5px solid #052e16;
+    border-left: 2.5px solid #052e16;
+    transform: translateY(-1px) rotate(-45deg) scale(0);
+    transition: transform 0.15s ease;
+}
+
+.task-check:hover {
+    border-color: var(--color-primary-hover);
+}
+
+.task-check:checked {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.task-check:checked::after {
+    transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+.task-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 8px;
+}
+
+.task-actions button {
+    padding: 7px 12px;
+    background-color: transparent;
+    color: var(--color-primary-hover);
+    border: 1px solid var(--color-primary);
+    border-radius: 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.task-actions button:hover {
+    background-color: rgba(34, 197, 94, 0.15);
+}
+
+.task-actions .delete-button {
+    color: #fca5a5;
+    border-color: var(--color-danger);
+}
+
+.task-actions .delete-button:hover {
+    background-color: #7f1d1d;
+}
+
+.task-actions .primary-button {
+    background-color: var(--color-primary);
+    color: #052e16;
+}
+
+.task-actions .primary-button:hover {
+    background-color: var(--color-primary-hover);
+}
+
+/* Inline task editor */
+#task-list li.task-edit {
+    flex-wrap: wrap;
+}
+
+.task-edit-fields {
+    display: flex;
+    flex: 1 1 260px;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.task-edit-fields input,
+.task-edit-fields select {
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    font: inherit;
+}
+
+.task-edit-fields input[type="text"] {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+
+@media (max-width: 600px) {
+    #task-list li {
+        flex-wrap: wrap;
+        gap: 10px 12px;
+    }
+
+    #task-list li .task-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+    }
+
+    .task-toolbar-right {
+        justify-content: space-between;
+        width: 100%;
+    }
+}
+
+/* ---- Coding journey ---- */
+
+.skill-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px 14px;
+    margin-top: 12px;
+    padding: 14px 16px;
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
+.skill-head {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.skill-head label {
+    font-weight: 600;
+}
+
+.skill-level {
+    padding: 2px 10px;
+    border: 1px solid rgba(34, 197, 94, 0.3);
+    border-radius: 999px;
+    background-color: rgba(34, 197, 94, 0.12);
+    color: var(--color-primary-hover);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.skill-percent {
+    min-width: 3.5ch;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+/* Slider with a filled track (--fill is set from JavaScript) */
+.skill-item input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    min-width: 0;
+    height: 8px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(
+        to right,
+        var(--color-primary) var(--fill, 0%),
+        var(--border-color) var(--fill, 0%)
+    );
+    cursor: pointer;
+}
+
+.skill-item input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    background-color: #f8fafc;
+    border: 3px solid var(--color-primary);
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.skill-item input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background-color: #f8fafc;
+    border: 3px solid var(--color-primary);
+    border-radius: 50%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.skill-item input[type="range"]::-moz-range-track {
+    background: transparent;
+}
+
+@media (max-width: 450px) {
+    .skill-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .skill-item .delete-button {
+        grid-column: 1 / -1;
+        justify-self: end;
+    }
+}
+
+/* ---- Study timer ---- */
+
+.timer-ring {
+    position: relative;
+    width: min(240px, 100%);
+    aspect-ratio: 1;
+    margin: 24px auto 20px;
+}
+
+.timer-ring svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    transform: rotate(-90deg);
+}
+
+.ring-track,
+.ring-progress {
+    fill: none;
+    stroke-width: 7;
+}
+
+.ring-track {
+    stroke: var(--border-color);
+    opacity: 0.6;
+}
+
+.ring-progress {
+    stroke: var(--color-primary);
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 6px rgba(34, 197, 94, 0.45));
+    transition: stroke-dashoffset 1s linear, stroke 0.3s ease;
+}
+
+.ring-progress.done {
+    stroke: var(--color-primary-hover);
+    stroke-dashoffset: 0 !important;
+}
+
+.timer-face {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.timer-face #timer {
+    margin: 0;
+    font-size: clamp(2.2rem, 9vw, 3rem);
+}
+
+#timer-status {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.timer-stats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 20px;
+}
+
+.timer-stats strong {
+    color: var(--color-primary-hover);
+}
+
+/* ---- Notes ---- */
+
+#notes-sort {
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: inherit;
+}
+
+.note-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.pin-badge {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background-color: var(--color-primary-hover);
+    color: #052e16;
+    font-size: 0.72rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.note-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+#notes-list .note-card .note-actions button {
+    margin-right: 0;
+}
+
+#notes-list .note-card {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#notes-list .note-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.2);
+}
+
+#notes-list .note-card.pinned {
+    border-color: rgba(74, 222, 128, 0.45);
+}
+
+/* ---- Backup ---- */
+
+.backup-buttons .link-button {
+    background: transparent;
+    border: none;
+    color: var(--color-primary-hover);
+}
+
+/* ---- Notifications ---- */
+
+#toast {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    visibility: hidden;
+    transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s;
+}
+
+#toast.show {
+    visibility: visible;
+    pointer-events: auto;
+    transition-delay: 0s;
+}
+
+#toast button {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    background-color: transparent;
+    color: var(--color-primary-hover);
+    border: 1px solid var(--color-primary);
+    border-radius: 8px;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+#toast button:hover {
+    background-color: rgba(34, 197, 94, 0.18);
 }

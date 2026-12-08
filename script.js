@@ -1,27 +1,92 @@
 "use strict";
 
+// ---------- Storage keys ----------
+// "studyflow-tasks", "studyflow-sessions", "studyflow-skills", "studyflow-notes"
+// and "studyflow-session-log" keep their original names so saved data carries over.
+
+const TASK_LOG_KEY = "studyflow-task-log";
+const FOCUS_KEY = "studyflow-focus-minutes";
+const GOAL_KEY = "studyflow-daily-goal";
+const SNAPSHOT_KEY = "studyflow-before-restore";
+
 // ---------- Shared helpers ----------
 
 function getElement(id) {
     return document.getElementById(id);
 }
 
-function readArray(key) {
+// localStorage can throw (private mode, storage full, blocked by settings).
+// The app keeps working and tells the student instead of crashing.
+let storageWarned = false;
+
+function storageGet(key) {
     try {
-        const value = JSON.parse(localStorage.getItem(key));
-        return Array.isArray(value) ? value : [];
+        return localStorage.getItem(key);
     } catch (error) {
-        return [];
+        return null;
     }
 }
 
+function storageSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (error) {
+        if (!storageWarned) {
+            storageWarned = true;
+            showMessage(
+                "Could not save in this browser. Download a backup to keep your data."
+            );
+        }
+        return false;
+    }
+}
+
+function storageRemove(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (error) {
+        // Nothing to do
+    }
+}
+
+function readArray(key) {
+    const raw = storageGet(key);
+
+    if (raw === null) {
+        return [];
+    }
+
+    try {
+        const value = JSON.parse(raw);
+
+        if (Array.isArray(value)) {
+            return value;
+        }
+
+        if (value === null) {
+            return [];
+        }
+    } catch (error) {
+        // Fall through to the safety copy below
+    }
+
+    // Unreadable data: keep a copy so the next save cannot wipe it out
+    storageSet(`${key}-unreadable`, raw);
+    return [];
+}
+
+function readObjects(key) {
+    return readArray(key).filter((item) => item && typeof item === "object");
+}
+
 function readNumber(key) {
-    const value = Number(localStorage.getItem(key));
+    const value = Number(storageGet(key));
     return Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
 function saveArray(key, value) {
-    localStorage.setItem(key, JSON.stringify(value));
+    storageSet(key, JSON.stringify(value));
 }
 
 function localDateKey(date = new Date()) {
@@ -30,6 +95,10 @@ function localDateKey(date = new Date()) {
     const day = String(date.getDate()).padStart(2, "0");
 
     return `${year}-${month}-${day}`;
+}
+
+function isDateKey(value) {
+    return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
 // Turns "2026-11-30" into a readable local date like "30 Nov 2026"
@@ -44,10 +113,54 @@ function formatDueDate(dateKey) {
     });
 }
 
-// Small message that slides up from the bottom (replaces alert)
+// Whole days between today and a date key (negative = in the past)
+function daysFromToday(dateKey) {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    return Math.round((new Date(year, month - 1, day) - today) / 86400000);
+}
+
+function formatSavedDate(isoString) {
+    const date = new Date(isoString);
+
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+
+    return date.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric"
+    });
+}
+
+function formatMinutes(total) {
+    const minutes = Math.round(total);
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+
+    if (hours === 0) {
+        return `${rest}m`;
+    }
+
+    return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+}
+
+function removeOne(list, value) {
+    const position = list.indexOf(value);
+
+    if (position !== -1) {
+        list.splice(position, 1);
+    }
+}
+
+// Small message that slides up from the bottom (replaces alert).
+// An optional action adds a button, used for "Undo".
 let toastTimeout = null;
 
-function showMessage(message) {
+function showMessage(message, action) {
     const toast = getElement("toast");
 
     if (!toast) {
@@ -55,12 +168,57 @@ function showMessage(message) {
     }
 
     toast.textContent = message;
+
+    if (action) {
+        const button = document.createElement("button");
+
+        button.type = "button";
+        button.textContent = action.label;
+        button.addEventListener("click", () => {
+            toast.classList.remove("show");
+            action.run();
+        });
+
+        toast.appendChild(button);
+    }
+
     toast.classList.add("show");
 
     clearTimeout(toastTimeout);
     toastTimeout = setTimeout(() => {
         toast.classList.remove("show");
-    }, 4000);
+    }, action ? 7000 : 4000);
+}
+
+// Deletes items right away but offers Undo, so nothing is lost by accident.
+// getList is a function because the arrays can be replaced (restore, other tabs).
+function removeWithUndo(getList, indexes, message, save, render) {
+    const removed = indexes
+        .slice()
+        .sort((a, b) => a - b)
+        .map((index) => ({ index, item: getList()[index] }));
+
+    removed
+        .slice()
+        .reverse()
+        .forEach(({ index }) => getList().splice(index, 1));
+
+    save();
+    render();
+
+    showMessage(message, {
+        label: "Undo",
+        run: () => {
+            const list = getList();
+
+            removed.forEach(({ index, item }) => {
+                list.splice(Math.min(index, list.length), 0, item);
+            });
+
+            save();
+            render();
+        }
+    });
 }
 
 // ---------- Tasks ----------
@@ -71,106 +229,390 @@ const taskList = getElement("task-list");
 const taskPriority = getElement("task-priority");
 const taskDue = getElement("task-due");
 const taskFilters = getElement("task-filters");
-let currentTaskFilter = "all";
+const taskSort = getElement("task-sort");
+const clearCompletedButton = getElement("clear-completed");
 
-let tasks = readArray("studyflow-tasks");
+const PRIORITY_ORDER = { High: 0, Normal: 1, Low: 2 };
+
+let currentTaskFilter = "all";
+let currentTaskSort = "added";
+let editingTaskIndex = null;
+
+let tasks = readObjects("studyflow-tasks");
+
+// One date per completed task. It is kept separately from the tasks, so
+// deleting a finished task never erases it from your daily and weekly progress.
+function readTaskLog() {
+    if (storageGet(TASK_LOG_KEY) !== null) {
+        return readArray(TASK_LOG_KEY).filter(isDateKey);
+    }
+
+    // First run: build the history from tasks completed earlier
+    const log = tasks
+        .filter((task) => task.completed && isDateKey(task.completedDate))
+        .map((task) => task.completedDate);
+
+    saveArray(TASK_LOG_KEY, log);
+    return log;
+}
+
+let taskLog = readTaskLog();
+
+function readDailyGoal() {
+    const value = Math.floor(readNumber(GOAL_KEY));
+    return value >= 1 && value <= 20 ? value : 5;
+}
+
+let dailyGoal = readDailyGoal();
 
 function saveTasks() {
     saveArray("studyflow-tasks", tasks);
+}
+
+function saveTaskLog() {
+    saveArray(TASK_LOG_KEY, taskLog);
+}
+
+function normalPriority(task) {
+    return PRIORITY_ORDER[task.priority] === undefined
+        ? "Normal"
+        : task.priority;
+}
+
+function completedToday() {
+    const today = localDateKey();
+    return taskLog.filter((day) => day === today).length;
+}
+
+// Which tasks to show (filter) and in what order (sort).
+// The numbers are real positions in "tasks", so Edit and Delete stay correct.
+function visibleTaskIndexes() {
+    const indexes = [];
+
+    tasks.forEach((task, index) => {
+        const shouldShowTask =
+            currentTaskFilter === "all" ||
+            (currentTaskFilter === "active" && !task.completed) ||
+            (currentTaskFilter === "completed" && task.completed);
+
+        if (shouldShowTask) {
+            indexes.push(index);
+        }
+    });
+
+    if (currentTaskSort === "due" || currentTaskSort === "priority") {
+        indexes.sort((a, b) => {
+            const first = tasks[a];
+            const second = tasks[b];
+            const doneDifference =
+                Number(Boolean(first.completed)) -
+                Number(Boolean(second.completed));
+
+            if (doneDifference !== 0) {
+                return doneDifference;
+            }
+
+            if (currentTaskSort === "due") {
+                const firstDue = isDateKey(first.dueDate) ? first.dueDate : "9999-99-99";
+                const secondDue = isDateKey(second.dueDate) ? second.dueDate : "9999-99-99";
+
+                return firstDue.localeCompare(secondDue) || a - b;
+            }
+
+            return (
+                PRIORITY_ORDER[normalPriority(first)] -
+                    PRIORITY_ORDER[normalPriority(second)] || a - b
+            );
+        });
+    }
+
+    return indexes;
+}
+
+function buildDueText(task) {
+    if (!isDateKey(task.dueDate)) {
+        return null;
+    }
+
+    const dueText = document.createElement("span");
+    const days = daysFromToday(task.dueDate);
+
+    dueText.className = "due-date";
+    dueText.title = formatDueDate(task.dueDate);
+
+    if (task.completed || days > 1) {
+        dueText.textContent = `Due ${formatDueDate(task.dueDate)}`;
+    } else if (days === 1) {
+        dueText.textContent = "Due tomorrow";
+        dueText.classList.add("due-soon");
+    } else if (days === 0) {
+        dueText.textContent = "Due today";
+        dueText.classList.add("due-soon");
+    } else {
+        dueText.textContent =
+            `Overdue by ${-days} ${-days === 1 ? "day" : "days"}`;
+        dueText.classList.add("overdue");
+    }
+
+    return dueText;
+}
+
+function toggleTask(index) {
+    const task = tasks[index];
+
+    task.completed = !task.completed;
+
+    if (task.completed) {
+        task.completedDate = localDateKey();
+        taskLog.push(task.completedDate);
+    } else {
+        removeOne(taskLog, task.completedDate);
+        delete task.completedDate;
+    }
+
+    saveTasks();
+    saveTaskLog();
+    renderTasks();
+
+    // Keep keyboard focus on the same task after the list redraws
+    const checkbox = taskList
+        ? taskList.querySelector(`[data-index="${index}"] .task-check`)
+        : null;
+
+    if (checkbox) {
+        checkbox.focus();
+    }
+
+    if (task.completed && completedToday() === dailyGoal) {
+        showMessage("Daily goal reached. Great work!");
+    }
+}
+
+function buildTaskEditor(task, index) {
+    const item = document.createElement("li");
+    const textField = document.createElement("input");
+    const prioritySelect = document.createElement("select");
+    const dueField = document.createElement("input");
+    const saveButton = document.createElement("button");
+    const cancelButton = document.createElement("button");
+    const fields = document.createElement("div");
+    const buttons = document.createElement("div");
+
+    item.className = "task-edit";
+    item.dataset.index = String(index);
+    fields.className = "task-edit-fields";
+    buttons.className = "task-actions";
+
+    textField.type = "text";
+    textField.value = task.text || "";
+    textField.maxLength = 120;
+    textField.setAttribute("aria-label", "Edit task");
+
+    Object.keys(PRIORITY_ORDER).forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = `${name} priority`;
+        prioritySelect.appendChild(option);
+    });
+    prioritySelect.value = normalPriority(task);
+    prioritySelect.setAttribute("aria-label", "Edit priority");
+
+    dueField.type = "date";
+    dueField.value = isDateKey(task.dueDate) ? task.dueDate : "";
+    dueField.setAttribute("aria-label", "Edit due date");
+
+    saveButton.type = "button";
+    saveButton.textContent = "Save";
+    saveButton.className = "primary-button";
+
+    cancelButton.type = "button";
+    cancelButton.textContent = "Cancel";
+
+    function save() {
+        const text = textField.value.trim();
+
+        if (text === "") {
+            showMessage("A task cannot be empty.");
+            textField.focus();
+            return;
+        }
+
+        tasks[index].text = text;
+        tasks[index].priority = prioritySelect.value;
+        tasks[index].dueDate = dueField.value;
+        editingTaskIndex = null;
+
+        saveTasks();
+        renderTasks();
+        showMessage("Task updated.");
+    }
+
+    function cancel() {
+        editingTaskIndex = null;
+        renderTasks();
+    }
+
+    saveButton.addEventListener("click", save);
+    cancelButton.addEventListener("click", cancel);
+
+    item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && event.target.tagName !== "BUTTON") {
+            event.preventDefault();
+            save();
+        } else if (event.key === "Escape") {
+            cancel();
+        }
+    });
+
+    fields.append(textField, prioritySelect, dueField);
+    buttons.append(saveButton, cancelButton);
+    item.append(fields, buttons);
+
+    return item;
+}
+
+function buildTaskItem(task, index) {
+    if (editingTaskIndex === index) {
+        return buildTaskEditor(task, index);
+    }
+
+    const listItem = document.createElement("li");
+    const checkbox = document.createElement("input");
+    const body = document.createElement("div");
+    const taskText = document.createElement("span");
+    const meta = document.createElement("div");
+    const priorityText = document.createElement("span");
+    const actions = document.createElement("div");
+    const editButton = document.createElement("button");
+    const deleteButton = document.createElement("button");
+    const priority = normalPriority(task);
+
+    listItem.dataset.index = String(index);
+
+    checkbox.type = "checkbox";
+    checkbox.className = "task-check";
+    checkbox.checked = Boolean(task.completed);
+    checkbox.setAttribute(
+        "aria-label",
+        `${task.completed ? "Mark as not done" : "Mark as done"}: ${task.text || ""}`
+    );
+
+    body.className = "task-body";
+    taskText.className = "task-text";
+    taskText.textContent = task.text || "";
+
+    meta.className = "task-meta";
+    priorityText.className = `priority-${priority.toLowerCase()}`;
+    priorityText.textContent = `${priority} priority`;
+    meta.appendChild(priorityText);
+
+    const dueText = buildDueText(task);
+
+    if (dueText) {
+        meta.appendChild(dueText);
+    }
+
+    actions.className = "task-actions";
+
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete";
+    deleteButton.className = "delete-button";
+
+    if (task.completed) {
+        listItem.classList.add("completed");
+    }
+
+    if (priority === "High") {
+        listItem.classList.add("high-priority-task");
+    }
+
+    checkbox.addEventListener("change", () => toggleTask(index));
+
+    editButton.addEventListener("click", () => {
+        editingTaskIndex = index;
+        renderTasks();
+    });
+
+    deleteButton.addEventListener("click", () => {
+        editingTaskIndex = null;
+        removeWithUndo(
+            () => tasks,
+            [index],
+            "Task deleted.",
+            saveTasks,
+            renderTasks
+        );
+    });
+
+    body.append(taskText, meta);
+    actions.append(editButton, deleteButton);
+    listItem.append(checkbox, body, actions);
+
+    return listItem;
+}
+
+// Filter buttons show a count and which one is selected
+function updateTaskControls() {
+    const counts = {
+        all: tasks.length,
+        active: tasks.filter((task) => !task.completed).length,
+        completed: tasks.filter((task) => task.completed).length
+    };
+
+    if (taskFilters) {
+        taskFilters.querySelectorAll("[data-task-filter]").forEach((button) => {
+            const name = button.dataset.taskFilter;
+            const count = document.createElement("span");
+            const selected = name === currentTaskFilter;
+
+            if (!button.dataset.label) {
+                button.dataset.label = button.textContent.trim();
+            }
+
+            count.className = "filter-count";
+            count.textContent = String(counts[name]);
+
+            button.replaceChildren(button.dataset.label, count);
+            button.classList.toggle("selected-filter", selected);
+            button.setAttribute("aria-pressed", String(selected));
+        });
+    }
+
+    if (clearCompletedButton) {
+        clearCompletedButton.hidden = counts.completed === 0;
+    }
 }
 
 function renderTasks() {
     if (taskList) {
         taskList.replaceChildren();
 
-        tasks.forEach((task, index) => {
-            const shouldShowTask =
-                currentTaskFilter === "all" ||
-                (currentTaskFilter === "active" && !task.completed) ||
-                (currentTaskFilter === "completed" && task.completed);
-
-            if (!shouldShowTask) {
-                return;
-            }
-
-            const listItem = document.createElement("li");
-            const taskText = document.createElement("span");
-            const priorityText = document.createElement("span");
-            const completeButton = document.createElement("button");
-            const deleteButton = document.createElement("button");
-
-            taskText.textContent = task.text || "";
-            priorityText.textContent =
-                `Priority: ${task.priority || "Normal"}`;
-            priorityText.className =
-                `priority-${(task.priority || "Normal").toLowerCase()}`;
-
-            completeButton.type = "button";
-            completeButton.textContent = task.completed ? "Undo" : "Complete";
-
-            deleteButton.type = "button";
-            deleteButton.textContent = "Delete";
-            deleteButton.className = "delete-button";
-
-            if (task.completed) {
-                listItem.classList.add("completed");
-            }
-            if (task.priority === "High") {
-                listItem.classList.add("high-priority-task");
-            }
-
-            completeButton.addEventListener("click", () => {
-                tasks[index].completed = !tasks[index].completed;
-
-                if (tasks[index].completed) {
-                    tasks[index].completedDate = localDateKey();
-                } else {
-                    delete tasks[index].completedDate;
-                }
-
-                saveTasks();
-                renderTasks();
-            });
-
-            deleteButton.addEventListener("click", () => {
-                tasks.splice(index, 1);
-                saveTasks();
-                renderTasks();
-            });
-
-            listItem.append(taskText, priorityText);
-
-            // Deadline (only shown if the task has one)
-            if (task.dueDate) {
-                const dueText = document.createElement("span");
-                dueText.className = "due-date";
-                dueText.textContent = `Due: ${formatDueDate(task.dueDate)}`;
-
-                const isOverdue =
-                    !task.completed && task.dueDate < localDateKey();
-
-                if (isOverdue) {
-                    dueText.classList.add("overdue");
-                    dueText.textContent += " (overdue)";
-                }
-
-                listItem.appendChild(dueText);
-            }
-
-            listItem.append(completeButton, deleteButton);
-
-            taskList.appendChild(listItem);
+        visibleTaskIndexes().forEach((index) => {
+            taskList.appendChild(buildTaskItem(tasks[index], index));
         });
 
         // Empty state: runs once, after the loop
         if (taskList.children.length === 0) {
             const empty = document.createElement("li");
             empty.className = "empty-state";
-            empty.textContent = "No tasks here yet. Add one above to get started.";
+            empty.textContent =
+                tasks.length === 0
+                    ? "No tasks yet. Add one above to get started."
+                    : "No tasks in this view.";
             taskList.appendChild(empty);
+        }
+
+        const editField = taskList.querySelector(".task-edit input[type='text']");
+
+        if (editField) {
+            editField.focus();
         }
     }
 
+    updateTaskControls();
     updateDashboardStats();
 }
 
@@ -191,6 +633,12 @@ if (taskForm && taskInput) {
             completed: false
         });
 
+        // A new task would be hidden by the "Completed" filter
+        if (currentTaskFilter === "completed") {
+            currentTaskFilter = "all";
+        }
+
+        editingTaskIndex = null;
         saveTasks();
         renderTasks();
 
@@ -213,15 +661,41 @@ if (taskFilters) {
         }
 
         currentTaskFilter = button.dataset.taskFilter;
+        editingTaskIndex = null;
+        renderTasks();
+    });
+}
 
-        taskFilters.querySelectorAll("button").forEach((filterButton) => {
-            filterButton.classList.toggle(
-                "selected-filter",
-                filterButton === button
-            );
+if (taskSort) {
+    taskSort.addEventListener("change", () => {
+        currentTaskSort = taskSort.value;
+        editingTaskIndex = null;
+        renderTasks();
+    });
+}
+
+if (clearCompletedButton) {
+    clearCompletedButton.addEventListener("click", () => {
+        const indexes = [];
+
+        tasks.forEach((task, index) => {
+            if (task.completed) {
+                indexes.push(index);
+            }
         });
 
-        renderTasks();
+        if (indexes.length === 0) {
+            return;
+        }
+
+        editingTaskIndex = null;
+        removeWithUndo(
+            () => tasks,
+            indexes,
+            `${indexes.length} completed ${indexes.length === 1 ? "task" : "tasks"} cleared.`,
+            saveTasks,
+            renderTasks
+        );
     });
 }
 
@@ -230,11 +704,48 @@ if (taskFilters) {
 const skillForm = getElement("skill-form");
 const skillInput = getElement("skill-input");
 const skillList = getElement("skill-list");
+const skillsSummary = getElement("skills-summary");
 
-let skills = readArray("studyflow-skills");
+let skills = readObjects("studyflow-skills");
 
 function saveSkills() {
     saveArray("studyflow-skills", skills);
+}
+
+function skillLevel(progress) {
+    if (progress <= 0) {
+        return "Not started";
+    }
+
+    if (progress < 34) {
+        return "Beginner";
+    }
+
+    if (progress < 67) {
+        return "Intermediate";
+    }
+
+    return progress < 100 ? "Advanced" : "Mastered";
+}
+
+function updateSkillSummary() {
+    if (!skillsSummary) {
+        return;
+    }
+
+    if (skills.length === 0) {
+        skillsSummary.textContent = "";
+        return;
+    }
+
+    const total = skills.reduce(
+        (sum, skill) => sum + (Number(skill.progress) || 0),
+        0
+    );
+
+    skillsSummary.textContent =
+        `${skills.length} ${skills.length === 1 ? "skill" : "skills"} · ` +
+        `${Math.round(total / skills.length)}% average progress`;
 }
 
 function renderSkills() {
@@ -243,12 +754,16 @@ function renderSkills() {
 
         skills.forEach((skill, index) => {
             const container = document.createElement("div");
+            const head = document.createElement("div");
             const label = document.createElement("label");
+            const levelText = document.createElement("span");
             const progress = document.createElement("input");
             const progressText = document.createElement("span");
             const deleteButton = document.createElement("button");
 
             container.className = "skill-item";
+            head.className = "skill-head";
+            levelText.className = "skill-level";
 
             label.textContent = skill.name || "";
             label.htmlFor = `skill-progress-${index}`;
@@ -258,12 +773,17 @@ function renderSkills() {
             progress.min = "0";
             progress.max = "100";
             progress.value = String(Number(skill.progress) || 0);
+            progress.style.setProperty("--fill", `${progress.value}%`);
 
+            progressText.className = "skill-percent";
             progressText.textContent = `${progress.value}%`;
+            levelText.textContent = skillLevel(Number(progress.value));
 
             progress.addEventListener("input", () => {
                 skills[index].progress = Number(progress.value);
+                progress.style.setProperty("--fill", `${progress.value}%`);
                 progressText.textContent = `${progress.value}%`;
+                levelText.textContent = skillLevel(Number(progress.value));
 
                 saveSkills();
                 updateDashboardStats();
@@ -274,12 +794,17 @@ function renderSkills() {
             deleteButton.className = "delete-button";
 
             deleteButton.addEventListener("click", () => {
-                skills.splice(index, 1);
-                saveSkills();
-                renderSkills();
+                removeWithUndo(
+                    () => skills,
+                    [index],
+                    "Skill deleted.",
+                    saveSkills,
+                    renderSkills
+                );
             });
 
-            container.append(label, progress, progressText, deleteButton);
+            head.append(label, levelText);
+            container.append(head, progress, progressText, deleteButton);
             skillList.appendChild(container);
         });
 
@@ -305,6 +830,15 @@ if (skillForm && skillInput) {
             return;
         }
 
+        const exists = skills.some(
+            (skill) => (skill.name || "").toLowerCase() === name.toLowerCase()
+        );
+
+        if (exists) {
+            showMessage(`${name} is already on your list.`);
+            return;
+        }
+
         skills.push({
             name,
             progress: 0
@@ -325,10 +859,16 @@ const startButton = getElement("start-timer");
 const pauseButton = getElement("pause-timer");
 const resetButton = getElement("reset-timer");
 const sessionCount = getElement("session-count");
+const todaySessions = getElement("today-sessions");
+const focusTime = getElement("focus-time");
+const timerRing = getElement("timer-ring-progress");
+const timerStatus = getElement("timer-status");
 
 const TIMER_KEY = "studyflow-timer";
 const LENGTH_KEY = "studyflow-timer-minutes";
 const ALLOWED_MINUTES = [15, 25, 45, 50];
+const RING_LENGTH = 2 * Math.PI * 54;
+const BASE_TITLE = document.title;
 const timerLength = getElement("timer-length");
 
 function readTimerMinutes() {
@@ -343,22 +883,18 @@ let timeLeft = focusDuration;
 let timerInterval = null;
 let timerEndTime = null;
 let completedSessions = readNumber("studyflow-sessions");
+let focusMinutes = readNumber(FOCUS_KEY);
 
 // One date entry for every finished session, used for the weekly chart
-let sessionLog = readArray("studyflow-session-log").filter(
-    (day) => typeof day === "string"
-);
+let sessionLog = readArray("studyflow-session-log").filter(isDateKey);
 
 function saveTimerState() {
-    localStorage.setItem(
-        TIMER_KEY,
-        JSON.stringify({ timeLeft, timerEndTime })
-    );
+    storageSet(TIMER_KEY, JSON.stringify({ timeLeft, timerEndTime }));
 }
 
 function loadTimerState() {
     try {
-        const saved = JSON.parse(localStorage.getItem(TIMER_KEY));
+        const saved = JSON.parse(storageGet(TIMER_KEY));
 
         if (!saved) {
             return;
@@ -382,6 +918,7 @@ function loadTimerState() {
     }
 }
 
+// Draws the clock, the progress ring, the status text and the tab title
 function displayTime() {
     if (!timerDisplay) {
         return;
@@ -389,14 +926,63 @@ function displayTime() {
 
     const minutes = Math.floor(timeLeft / 60);
     const seconds = timeLeft % 60;
-
-    timerDisplay.textContent =
+    const clock =
         `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+    const running = timerEndTime !== null;
+    const finished = !running && timeLeft === 0;
+    const paused = !running && timeLeft > 0 && timeLeft < focusDuration;
+
+    timerDisplay.textContent = clock;
+
+    if (timerRing) {
+        const remaining = Math.min(1, timeLeft / focusDuration);
+
+        timerRing.style.strokeDasharray = String(RING_LENGTH);
+        timerRing.style.strokeDashoffset = String(RING_LENGTH * (1 - remaining));
+        timerRing.classList.toggle("done", finished);
+    }
+
+    if (timerStatus) {
+        timerStatus.textContent = running
+            ? "Focusing"
+            : finished
+                ? "Session complete"
+                : paused
+                    ? "Paused"
+                    : "Ready to focus";
+    }
+
+    if (startButton) {
+        startButton.disabled = running;
+        startButton.textContent = paused ? "Resume" : "Start";
+    }
+
+    if (pauseButton) {
+        pauseButton.disabled = !running;
+    }
+
+    document.title = running
+        ? `${clock} · StudyFlow`
+        : finished
+            ? "Session complete · StudyFlow"
+            : BASE_TITLE;
 }
 
 function updateSessionCount() {
     if (sessionCount) {
         sessionCount.textContent = String(completedSessions);
+    }
+
+    if (todaySessions) {
+        const today = localDateKey();
+        todaySessions.textContent = String(
+            sessionLog.filter((day) => day === today).length
+        );
+    }
+
+    if (focusTime) {
+        focusTime.textContent = formatMinutes(focusMinutes);
     }
 
     updateDashboardStats();
@@ -413,7 +999,10 @@ function finishTimer() {
     saveArray("studyflow-session-log", sessionLog);
 
     completedSessions += 1;
-    localStorage.setItem("studyflow-sessions", String(completedSessions));
+    storageSet("studyflow-sessions", String(completedSessions));
+
+    focusMinutes += focusDuration / 60;
+    storageSet(FOCUS_KEY, String(focusMinutes));
 
     saveTimerState();
     updateSessionCount();
@@ -491,6 +1080,13 @@ if (resetButton) {
     resetButton.addEventListener("click", resetTimer);
 }
 
+// Browsers slow down timers in background tabs, so catch up when you return
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && timerEndTime !== null) {
+        tick();
+    }
+});
+
 if (timerLength) {
     timerLength.value = String(focusDuration / 60);
 
@@ -509,7 +1105,7 @@ if (timerLength) {
         }
 
         focusDuration = minutes * 60;
-        localStorage.setItem(LENGTH_KEY, String(minutes));
+        storageSet(LENGTH_KEY, String(minutes));
         resetTimer();
         showMessage(`Timer set to ${minutes} minutes.`);
     });
@@ -521,22 +1117,22 @@ const notesForm = getElement("notes-form");
 const subjectInput = getElement("subject-input");
 const noteInput = getElement("note-input");
 const notesList = getElement("notes-list");
+const notesCount = getElement("notes-count");
+const subjectOptions = getElement("subject-options");
 
-let notes = readArray("studyflow-notes");
+let notes = readObjects("studyflow-notes");
 let editingNoteIndex = null;
 
-// Search and subject filter
+// Search, subject filter and sort order
 const notesSearch = getElement("notes-search");
 const notesSubjectFilter = getElement("notes-subject-filter");
+const notesSort = getElement("notes-sort");
 let noteSearchText = "";
 let noteSubject = "all";
+let noteSortOrder = "newest";
 
 // Rebuilds the subject dropdown from the subjects your notes use
 function updateSubjectFilter() {
-    if (!notesSubjectFilter) {
-        return;
-    }
-
     const subjects = [
         ...new Set(
             notes
@@ -544,6 +1140,21 @@ function updateSubjectFilter() {
                 .filter(Boolean)
         )
     ].sort((a, b) => a.localeCompare(b));
+
+    // Suggest existing subjects while typing a new note
+    if (subjectOptions) {
+        subjectOptions.replaceChildren();
+
+        subjects.forEach((subject) => {
+            const option = document.createElement("option");
+            option.value = subject;
+            subjectOptions.appendChild(option);
+        });
+    }
+
+    if (!notesSubjectFilter) {
+        return;
+    }
 
     if (noteSubject !== "all" && !subjects.includes(noteSubject)) {
         noteSubject = "all";
@@ -585,6 +1196,46 @@ function noteMatchesFilters(note) {
     );
 }
 
+// Pinned notes first, then the chosen order.
+// The numbers are real positions in "notes", so Edit and Delete stay correct.
+function visibleNoteIndexes() {
+    const indexes = [];
+
+    notes.forEach((note, index) => {
+        if (noteMatchesFilters(note)) {
+            indexes.push(index);
+        }
+    });
+
+    const newestFirst = (a, b) =>
+        (notes[b].createdAt || "").localeCompare(notes[a].createdAt || "") ||
+        b - a;
+
+    indexes.sort((a, b) => {
+        const pinDifference =
+            Number(Boolean(notes[b].pinned)) - Number(Boolean(notes[a].pinned));
+
+        if (pinDifference !== 0) {
+            return pinDifference;
+        }
+
+        if (noteSortOrder === "oldest") {
+            return newestFirst(b, a);
+        }
+
+        if (noteSortOrder === "subject") {
+            return (
+                (notes[a].subject || "").localeCompare(notes[b].subject || "") ||
+                newestFirst(a, b)
+            );
+        }
+
+        return newestFirst(a, b);
+    });
+
+    return indexes;
+}
+
 if (notesSearch) {
     notesSearch.addEventListener("input", () => {
         noteSearchText = notesSearch.value;
@@ -601,8 +1252,172 @@ if (notesSubjectFilter) {
     });
 }
 
+if (notesSort) {
+    notesSort.addEventListener("change", () => {
+        noteSortOrder = notesSort.value;
+        editingNoteIndex = null;
+        renderNotes();
+    });
+}
+
 function saveNotes() {
     saveArray("studyflow-notes", notes);
+}
+
+function buildNoteEditor(note, index) {
+    const noteCard = document.createElement("article");
+    const subjectField = document.createElement("input");
+    const textField = document.createElement("textarea");
+    const buttons = document.createElement("div");
+    const saveButton = document.createElement("button");
+    const cancelButton = document.createElement("button");
+
+    noteCard.className = "note-card";
+    buttons.className = "note-actions";
+
+    subjectField.type = "text";
+    subjectField.value = note.subject || "";
+    subjectField.setAttribute("list", "subject-options");
+    subjectField.setAttribute("aria-label", "Edit subject");
+
+    textField.value = note.text || "";
+    textField.rows = 4;
+    textField.setAttribute("aria-label", "Edit note");
+
+    saveButton.type = "button";
+    saveButton.textContent = "Save";
+    saveButton.className = "primary-button";
+
+    cancelButton.type = "button";
+    cancelButton.textContent = "Cancel";
+
+    saveButton.addEventListener("click", () => {
+        const subject = subjectField.value.trim();
+        const text = textField.value.trim();
+
+        if (subject === "" || text === "") {
+            showMessage("The subject and note cannot be empty.");
+            return;
+        }
+
+        notes[index].subject = subject;
+        notes[index].text = text;
+        notes[index].updatedAt = new Date().toISOString();
+        editingNoteIndex = null;
+
+        saveNotes();
+        renderNotes();
+        showMessage("Note updated.");
+    });
+
+    cancelButton.addEventListener("click", () => {
+        editingNoteIndex = null;
+        renderNotes();
+    });
+
+    noteCard.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            editingNoteIndex = null;
+            renderNotes();
+        }
+    });
+
+    buttons.append(saveButton, cancelButton);
+    noteCard.append(subjectField, textField, buttons);
+
+    return noteCard;
+}
+
+function buildNoteCard(note, index) {
+    if (editingNoteIndex === index) {
+        return buildNoteEditor(note, index);
+    }
+
+    const noteCard = document.createElement("article");
+    const header = document.createElement("div");
+    const subjectHeading = document.createElement("h3");
+    const noteText = document.createElement("p");
+    const noteDate = document.createElement("small");
+    const actions = document.createElement("div");
+    const pinButton = document.createElement("button");
+    const editButton = document.createElement("button");
+    const deleteButton = document.createElement("button");
+
+    noteCard.className = "note-card";
+    header.className = "note-header";
+    actions.className = "note-actions";
+
+    subjectHeading.textContent = note.subject || "Study note";
+    noteText.textContent = note.text || "";
+    header.appendChild(subjectHeading);
+
+    if (note.pinned) {
+        const badge = document.createElement("span");
+
+        badge.className = "pin-badge";
+        badge.textContent = "Pinned";
+        header.appendChild(badge);
+        noteCard.classList.add("pinned");
+    }
+
+    if (note.createdAt && formatSavedDate(note.createdAt)) {
+        noteDate.textContent = `Saved ${formatSavedDate(note.createdAt)}`;
+
+        if (note.updatedAt && formatSavedDate(note.updatedAt)) {
+            noteDate.textContent +=
+                ` · Edited ${formatSavedDate(note.updatedAt)}`;
+        }
+    }
+
+    pinButton.type = "button";
+    pinButton.textContent = note.pinned ? "Unpin" : "Pin";
+    pinButton.setAttribute("aria-pressed", String(Boolean(note.pinned)));
+
+    pinButton.addEventListener("click", () => {
+        if (note.pinned) {
+            delete notes[index].pinned;
+        } else {
+            notes[index].pinned = true;
+        }
+
+        saveNotes();
+        renderNotes();
+        showMessage(notes[index].pinned ? "Note pinned." : "Note unpinned.");
+    });
+
+    editButton.type = "button";
+    editButton.textContent = "Edit";
+
+    editButton.addEventListener("click", () => {
+        editingNoteIndex = index;
+        renderNotes();
+
+        const field = notesList.querySelector(".note-card input");
+
+        if (field) {
+            field.focus();
+        }
+    });
+
+    deleteButton.type = "button";
+    deleteButton.textContent = "Delete";
+    deleteButton.className = "delete-button";
+
+    deleteButton.addEventListener("click", () => {
+        editingNoteIndex = null;
+        removeWithUndo(
+            () => notes,
+            [index],
+            "Note deleted.",
+            saveNotes,
+            renderNotes
+        );
+    });
+
+    actions.append(pinButton, editButton, deleteButton);
+    noteCard.append(header, noteText, noteDate, actions);
+
+    return noteCard;
 }
 
 function renderNotes() {
@@ -613,115 +1428,20 @@ function renderNotes() {
     updateSubjectFilter();
     notesList.replaceChildren();
 
-    notes.forEach((note, index) => {
-        // Skip notes that don't match the search or subject filter.
-        // "index" still points to the note's real position, so Edit and Delete stay correct.
-        if (!noteMatchesFilters(note)) {
-            return;
-        }
+    const indexes = visibleNoteIndexes();
 
-        const noteCard = document.createElement("article");
-        noteCard.className = "note-card";
-
-        // ---- Edit mode: the card becomes a form ----
-        if (editingNoteIndex === index) {
-            const subjectField = document.createElement("input");
-            const textField = document.createElement("textarea");
-            const saveButton = document.createElement("button");
-            const cancelButton = document.createElement("button");
-
-            subjectField.type = "text";
-            subjectField.value = note.subject || "";
-            subjectField.setAttribute("aria-label", "Edit subject");
-
-            textField.value = note.text || "";
-            textField.rows = 4;
-            textField.setAttribute("aria-label", "Edit note");
-
-            saveButton.type = "button";
-            saveButton.textContent = "Save";
-            saveButton.className = "primary-button";
-
-            cancelButton.type = "button";
-            cancelButton.textContent = "Cancel";
-
-            saveButton.addEventListener("click", () => {
-                const subject = subjectField.value.trim();
-                const text = textField.value.trim();
-
-                if (subject === "" || text === "") {
-                    showMessage("The subject and note cannot be empty.");
-                    return;
-                }
-
-                notes[index].subject = subject;
-                notes[index].text = text;
-                editingNoteIndex = null;
-
-                saveNotes();
-                renderNotes();
-                showMessage("Note updated.");
-            });
-
-            cancelButton.addEventListener("click", () => {
-                editingNoteIndex = null;
-                renderNotes();
-            });
-
-            noteCard.append(
-                subjectField,
-                textField,
-                saveButton,
-                cancelButton
-            );
-            notesList.appendChild(noteCard);
-            return;
-        }
-
-        // ---- Normal mode ----
-        const subjectHeading = document.createElement("h3");
-        const noteText = document.createElement("p");
-        const noteDate = document.createElement("small");
-        const editButton = document.createElement("button");
-        const deleteButton = document.createElement("button");
-
-        subjectHeading.textContent = note.subject || "Study note";
-        noteText.textContent = note.text || "";
-
-        if (note.createdAt) {
-            noteDate.textContent =
-                `Saved: ${new Date(note.createdAt).toLocaleDateString()}`;
-        }
-
-        editButton.type = "button";
-        editButton.textContent = "Edit";
-
-        editButton.addEventListener("click", () => {
-            editingNoteIndex = index;
-            renderNotes();
-        });
-
-        deleteButton.type = "button";
-        deleteButton.textContent = "Delete";
-        deleteButton.className = "delete-button";
-
-        deleteButton.addEventListener("click", () => {
-            editingNoteIndex = null;
-            notes.splice(index, 1);
-            saveNotes();
-            renderNotes();
-        });
-
-        noteCard.append(
-            subjectHeading,
-            noteText,
-            noteDate,
-            editButton,
-            deleteButton
-        );
-
-        notesList.appendChild(noteCard);
+    indexes.forEach((index) => {
+        notesList.appendChild(buildNoteCard(notes[index], index));
     });
+
+    if (notesCount) {
+        notesCount.textContent =
+            notes.length === 0
+                ? ""
+                : indexes.length === notes.length
+                    ? `${notes.length} ${notes.length === 1 ? "note" : "notes"}`
+                    : `Showing ${indexes.length} of ${notes.length} notes`;
+    }
 
     if (notesList.children.length === 0) {
         const empty = document.createElement("div");
@@ -751,6 +1471,7 @@ if (notesForm && subjectInput && noteInput) {
             createdAt: new Date().toISOString()
         });
 
+        editingNoteIndex = null;
         saveNotes();
         renderNotes();
         showMessage("Note saved.");
@@ -765,22 +1486,28 @@ if (notesForm && subjectInput && noteInput) {
 
 const downloadBackupButton = getElement("download-backup");
 const restoreBackupInput = getElement("restore-backup");
+const undoRestoreButton = getElement("undo-restore");
 
-function downloadBackup() {
-    const backup = {
+function buildBackup() {
+    return {
         app: "StudyFlow",
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
         tasks,
         skills,
         notes,
         sessions: completedSessions,
         sessionLog,
+        taskLog,
+        focusMinutes,
+        dailyGoal,
         timerMinutes: focusDuration / 60
     };
+}
 
+function downloadBackup() {
     const blob = new Blob(
-        [JSON.stringify(backup, null, 2)],
+        [JSON.stringify(buildBackup(), null, 2)],
         { type: "application/json" }
     );
     const url = URL.createObjectURL(blob);
@@ -796,18 +1523,129 @@ function downloadBackup() {
     showMessage("Backup downloaded.");
 }
 
+// Keeps only items that have the fields the app needs
+function cleanTask(task) {
+    if (!task || typeof task.text !== "string") {
+        return null;
+    }
+
+    const clean = {
+        text: task.text,
+        priority:
+            PRIORITY_ORDER[task.priority] === undefined ? "Normal" : task.priority,
+        dueDate: isDateKey(task.dueDate) ? task.dueDate : "",
+        completed: task.completed === true
+    };
+
+    if (clean.completed && isDateKey(task.completedDate)) {
+        clean.completedDate = task.completedDate;
+    }
+
+    return clean;
+}
+
+function applyBackup(data) {
+    tasks = data.tasks.map(cleanTask).filter(Boolean);
+
+    skills = data.skills
+        .filter((skill) => skill && typeof skill.name === "string")
+        .map((skill) => ({
+            name: skill.name,
+            progress: Math.min(100, Math.max(0, Number(skill.progress) || 0))
+        }));
+
+    notes = data.notes
+        .filter(
+            (note) =>
+                note &&
+                typeof note.subject === "string" &&
+                typeof note.text === "string"
+        )
+        .map((note) => {
+            const clean = { subject: note.subject, text: note.text };
+
+            if (typeof note.createdAt === "string") {
+                clean.createdAt = note.createdAt;
+            }
+
+            if (typeof note.updatedAt === "string") {
+                clean.updatedAt = note.updatedAt;
+            }
+
+            if (note.pinned === true) {
+                clean.pinned = true;
+            }
+
+            return clean;
+        });
+
+    completedSessions =
+        Number.isFinite(data.sessions) && data.sessions >= 0
+            ? Math.floor(data.sessions)
+            : 0;
+
+    sessionLog = Array.isArray(data.sessionLog)
+        ? data.sessionLog.filter(isDateKey)
+        : [];
+
+    // Older backups have no task history, so rebuild it from the tasks
+    taskLog = Array.isArray(data.taskLog)
+        ? data.taskLog.filter(isDateKey)
+        : tasks
+            .filter((task) => task.completed && task.completedDate)
+            .map((task) => task.completedDate);
+
+    focusMinutes =
+        Number.isFinite(data.focusMinutes) && data.focusMinutes >= 0
+            ? data.focusMinutes
+            : 0;
+
+    if (
+        Number.isInteger(data.dailyGoal) &&
+        data.dailyGoal >= 1 &&
+        data.dailyGoal <= 20
+    ) {
+        dailyGoal = data.dailyGoal;
+        storageSet(GOAL_KEY, String(dailyGoal));
+    }
+
+    saveTasks();
+    saveTaskLog();
+    saveSkills();
+    saveNotes();
+    storageSet("studyflow-sessions", String(completedSessions));
+    storageSet(FOCUS_KEY, String(focusMinutes));
+    saveArray("studyflow-session-log", sessionLog);
+
+    editingNoteIndex = null;
+    editingTaskIndex = null;
+    renderTasks();
+    renderSkills();
+    renderNotes();
+    updateSessionCount();
+}
+
+function looksLikeBackup(data) {
+    return Boolean(
+        data &&
+        data.app === "StudyFlow" &&
+        Array.isArray(data.tasks) &&
+        Array.isArray(data.skills) &&
+        Array.isArray(data.notes)
+    );
+}
+
+function updateUndoRestoreButton() {
+    if (undoRestoreButton) {
+        undoRestoreButton.hidden = storageGet(SNAPSHOT_KEY) === null;
+    }
+}
+
 async function restoreBackup(file) {
     try {
         const data = JSON.parse(await file.text());
 
-        const looksValid =
-            data &&
-            data.app === "StudyFlow" &&
-            Array.isArray(data.tasks) &&
-            Array.isArray(data.skills) &&
-            Array.isArray(data.notes);
-
-        if (!looksValid) {
+        if (!looksLikeBackup(data)) {
             showMessage("That file is not a StudyFlow backup.");
             return;
         }
@@ -821,43 +1659,11 @@ async function restoreBackup(file) {
             return;
         }
 
-        // Keep only items that have the fields the app needs
-        tasks = data.tasks.filter(
-            (task) => task && typeof task.text === "string"
-        );
-        skills = data.skills.filter(
-            (skill) => skill && typeof skill.name === "string"
-        );
-        notes = data.notes.filter(
-            (note) =>
-                note &&
-                typeof note.subject === "string" &&
-                typeof note.text === "string"
-        );
-        completedSessions =
-            Number.isFinite(data.sessions) && data.sessions >= 0
-                ? Math.floor(data.sessions)
-                : 0;
+        // Keep a copy of what is being replaced, so the restore can be undone
+        storageSet(SNAPSHOT_KEY, JSON.stringify(buildBackup()));
 
-        saveTasks();
-        saveSkills();
-        saveNotes();
-        localStorage.setItem("studyflow-sessions", String(completedSessions));
-
-        sessionLog = Array.isArray(data.sessionLog)
-            ? data.sessionLog.filter(
-                (day) =>
-                    typeof day === "string" &&
-                    /^\d{4}-\d{2}-\d{2}$/.test(day)
-            )
-            : [];
-        saveArray("studyflow-session-log", sessionLog);
-
-        editingNoteIndex = null;
-        renderTasks();
-        renderSkills();
-        renderNotes();
-        updateSessionCount();
+        applyBackup(data);
+        updateUndoRestoreButton();
 
         showMessage("Backup restored.");
     } catch (error) {
@@ -865,8 +1671,30 @@ async function restoreBackup(file) {
     }
 }
 
+function undoRestore() {
+    try {
+        const data = JSON.parse(storageGet(SNAPSHOT_KEY));
+
+        if (!looksLikeBackup(data)) {
+            showMessage("There is nothing to undo.");
+            return;
+        }
+
+        applyBackup(data);
+        storageRemove(SNAPSHOT_KEY);
+        updateUndoRestoreButton();
+        showMessage("Your data from before the restore is back.");
+    } catch (error) {
+        showMessage("Could not undo the restore.");
+    }
+}
+
 if (downloadBackupButton) {
     downloadBackupButton.addEventListener("click", downloadBackup);
+}
+
+if (undoRestoreButton) {
+    undoRestoreButton.addEventListener("click", undoRestore);
 }
 
 if (restoreBackupInput) {
@@ -884,51 +1712,73 @@ if (restoreBackupInput) {
 
 // ---------- Daily progress ----------
 
+const dailyGoalInput = getElement("daily-goal-input");
+
 function updateDailyProgress() {
     const dailyCompletedElement = getElement("daily-completed");
     const dailyGoalElement = getElement("daily-goal");
     const progressBar = getElement("daily-progress-bar");
     const progressMessage = getElement("daily-progress-message");
 
-    const completedToday = tasks.filter((task) => {
-        return task.completed && task.completedDate === localDateKey();
-    }).length;
-
-    const dailyGoal = Math.max(
-        1,
-        Number(dailyGoalElement?.textContent) || 5
-    );
+    const doneToday = completedToday();
 
     if (dailyCompletedElement) {
-        dailyCompletedElement.textContent = String(completedToday);
+        dailyCompletedElement.textContent = String(doneToday);
+    }
+
+    if (dailyGoalElement) {
+        dailyGoalElement.textContent = String(dailyGoal);
+    }
+
+    if (dailyGoalInput && document.activeElement !== dailyGoalInput) {
+        dailyGoalInput.value = String(dailyGoal);
     }
 
     if (progressBar) {
         const percentage = Math.min(
             100,
-            Math.round((completedToday / dailyGoal) * 100)
+            Math.round((doneToday / dailyGoal) * 100)
         );
 
         progressBar.style.width = `${percentage}%`;
         progressBar.setAttribute("aria-valuenow", String(percentage));
-        progressBar.setAttribute("aria-valuemin", "0");
-        progressBar.setAttribute("aria-valuemax", "100");
     }
 
     if (progressMessage) {
-        if (completedToday === 0) {
+        if (doneToday === 0) {
             progressMessage.textContent = "Let's get started!";
-        } else if (completedToday >= dailyGoal) {
+        } else if (doneToday >= dailyGoal) {
             progressMessage.textContent =
                 "Daily goal reached. Great work!";
         } else {
+            const left = dailyGoal - doneToday;
+
             progressMessage.textContent =
-                `${dailyGoal - completedToday} more task(s) to reach your daily goal.`;
+                `${left} more ${left === 1 ? "task" : "tasks"} to reach your daily goal.`;
         }
     }
 }
 
+if (dailyGoalInput) {
+    dailyGoalInput.addEventListener("input", () => {
+        const value = Number(dailyGoalInput.value);
+
+        if (Number.isInteger(value) && value >= 1 && value <= 20) {
+            dailyGoal = value;
+            storageSet(GOAL_KEY, String(value));
+            updateDailyProgress();
+        }
+    });
+
+    // Put the saved goal back if the box was left empty or invalid
+    dailyGoalInput.addEventListener("blur", () => {
+        dailyGoalInput.value = String(dailyGoal);
+    });
+}
+
 // ---------- Weekly statistics ----------
+
+let chartHasAnimated = false;
 
 // The last 7 days, oldest first, ending with today
 function lastSevenDays() {
@@ -960,9 +1810,7 @@ function renderWeeklyStats() {
         return {
             key,
             label: date.toLocaleDateString(undefined, { weekday: "short" }),
-            tasks: tasks.filter(
-                (task) => task.completed && task.completedDate === key
-            ).length,
+            tasks: taskLog.filter((day) => day === key).length,
             sessions: sessionLog.filter((day) => day === key).length
         };
     });
@@ -973,6 +1821,13 @@ function renderWeeklyStats() {
     );
 
     chart.replaceChildren();
+
+    // Bars grow in once, on the first draw only
+    if (!chartHasAnimated) {
+        chartHasAnimated = true;
+        chart.classList.add("animate");
+        setTimeout(() => chart.classList.remove("animate"), 900);
+    }
 
     days.forEach((day) => {
         const column = document.createElement("div");
@@ -998,9 +1853,11 @@ function renderWeeklyStats() {
 
         taskBar.className = "week-bar tasks";
         taskBar.style.height = `${(day.tasks / tallest) * 100}%`;
+        taskBar.dataset.count = day.tasks > 0 ? String(day.tasks) : "";
 
         sessionBar.className = "week-bar sessions";
         sessionBar.style.height = `${(day.sessions / tallest) * 100}%`;
+        sessionBar.dataset.count = day.sessions > 0 ? String(day.sessions) : "";
 
         label.className = "week-label";
         label.textContent = day.label;
@@ -1025,11 +1882,51 @@ function renderWeeklyStats() {
 
 // ---------- Dashboard statistics ----------
 
+// Days in a row with a finished task or focus session.
+// Today does not break the streak until the day is over.
+function currentStreak() {
+    const activeDays = new Set([...taskLog, ...sessionLog]);
+    const day = new Date();
+    let streak = 0;
+
+    if (!activeDays.has(localDateKey(day))) {
+        day.setDate(day.getDate() - 1);
+    }
+
+    while (activeDays.has(localDateKey(day))) {
+        streak += 1;
+        day.setDate(day.getDate() - 1);
+    }
+
+    return streak;
+}
+
+function updateOverdueAlert() {
+    const alert = getElement("overdue-alert");
+
+    if (!alert) {
+        return;
+    }
+
+    const overdue = tasks.filter(
+        (task) =>
+            !task.completed &&
+            isDateKey(task.dueDate) &&
+            daysFromToday(task.dueDate) < 0
+    ).length;
+
+    alert.hidden = overdue === 0;
+    alert.textContent =
+        `${overdue} overdue ${overdue === 1 ? "task" : "tasks"}. View tasks`;
+}
+
 function updateDashboardStats() {
     const totalTasksElement = getElement("total-tasks");
     const completedTasksElement = getElement("completed-tasks");
     const totalSkillsElement = getElement("total-skills");
     const totalSessionsElement = getElement("total-sessions");
+    const streakElement = getElement("total-streak");
+    const focusElement = getElement("total-focus");
 
     const completedTaskCount = tasks.filter(
         (task) => task.completed
@@ -1051,12 +1948,44 @@ function updateDashboardStats() {
         totalSessionsElement.textContent = String(completedSessions);
     }
 
+    if (streakElement) {
+        streakElement.textContent = String(currentStreak());
+    }
+
+    if (focusElement) {
+        focusElement.textContent = formatMinutes(focusMinutes);
+    }
+
+    updateOverdueAlert();
+    updateSkillSummary();
     updateDailyProgress();
     renderWeeklyStats();
 }
 
+// ---------- Header and greeting ----------
+
+function setGreeting() {
+    const title = getElement("welcome-title");
+    const date = getElement("today-date");
+    const hour = new Date().getHours();
+    const part = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+
+    if (title) {
+        title.textContent = `Good ${part}! 👋`;
+    }
+
+    if (date) {
+        date.textContent = new Date().toLocaleDateString(undefined, {
+            weekday: "long",
+            day: "numeric",
+            month: "long"
+        });
+    }
+}
+
 // ---------- Initial page setup ----------
 
+setGreeting();
 renderTasks();
 renderSkills();
 renderNotes();
@@ -1064,6 +1993,7 @@ loadTimerState();
 displayTime();
 updateSessionCount();
 updateDashboardStats();
+updateUndoRestoreButton();
 
 // Resume a timer that was running before the page was refreshed
 if (timerEndTime !== null) {
@@ -1073,6 +2003,35 @@ if (timerEndTime !== null) {
         finishTimer();
     }
 }
+
+// If StudyFlow is open in two tabs, pick up changes made in the other one
+// instead of overwriting them with out-of-date data.
+window.addEventListener("storage", (event) => {
+    if (event.key !== null && !event.key.startsWith("studyflow-")) {
+        return;
+    }
+
+    if (event.key === TIMER_KEY || event.key === LENGTH_KEY) {
+        return;
+    }
+
+    tasks = readObjects("studyflow-tasks");
+    taskLog = readTaskLog();
+    skills = readObjects("studyflow-skills");
+    notes = readObjects("studyflow-notes");
+    sessionLog = readArray("studyflow-session-log").filter(isDateKey);
+    completedSessions = readNumber("studyflow-sessions");
+    focusMinutes = readNumber(FOCUS_KEY);
+    dailyGoal = readDailyGoal();
+
+    editingTaskIndex = null;
+    editingNoteIndex = null;
+    renderTasks();
+    renderSkills();
+    renderNotes();
+    updateSessionCount();
+    updateUndoRestoreButton();
+});
 
 // ---------- Active nav link ----------
 
@@ -1086,7 +2045,14 @@ function setActiveLink(id) {
         link.classList.toggle("active", isActive);
 
         if (isActive) {
-            link.setAttribute("aria-current", "true");
+            link.setAttribute("aria-current", "location");
+            // Keep the active tab visible when the menu scrolls sideways on phones
+            if (link.scrollIntoView && link.parentElement.scrollWidth > link.parentElement.clientWidth) {
+                link.parentElement.scrollTo({
+                    left: link.offsetLeft - 16,
+                    behavior: "smooth"
+                });
+            }
         } else {
             link.removeAttribute("aria-current");
         }
